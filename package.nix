@@ -21,7 +21,7 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "monstar";
-  version = "1.2.0";
+  version = "1.4.1";
   inherit src;
 
   # Complete Zig dep tree fetched by nix (ghostty's deps/packages.nix plus
