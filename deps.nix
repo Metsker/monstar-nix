@@ -97,10 +97,10 @@
       url = "https://deps.files.ghostty.org/N-V-__8AAEbOfQBnvcFcCX2W5z7tDaN8vaNZGamEQtNOe0UI.tar.gz";
       hash = "sha256-/jVT7+874LCeSF/pdNVTFoSOfRisSqxCJnt5/SGCXPQ=";
     };
-    "N-V-__8AAIs9BgCF_swp81fS2tAWIJytW8NCUa6EbSOygPE3" = fetchzip {
+    "N-V-__8AAFUCCQBGdtWZXuZGHrEG2msdvZpadw2u4ZHhcADE" = fetchzip {
       name = "iterm2_themes";
-      url = "https://deps.files.ghostty.org/ghostty-themes-release-20261026-153024-27cbbb5.tgz";
-      hash = "sha256-pfgXu/PxszvTfAptilF53wJzAlrDpVDBbqAZqr5S6Bo=";
+      url = "https://deps.files.ghostty.org/ghostty-themes-release-20261204-190047-9ad0646.tgz";
+      hash = "sha256-jAKCF60KOqVGl+p0bJMPVNTsPrV9B7JIVuwoCYRVt1M=";
     };
     "N-V-__8AAIC5lwAVPJJzxnCAahSvZTIlG-HhtOvnM1uh-66x" = fetchurl {
       url = "https://deps.files.ghostty.org/JetBrainsMono-2.304.tar.gz";
@@ -235,10 +235,10 @@
       url = "https://deps.files.ghostty.org/zlib-1220fed0c74e1019b3ee29edae2051788b080cd96e90d56836eea857b0b966742efb.tar.gz";
       hash = "sha256-TkPLWSN5QcPlL9D0kc/yhH0/puE9bFND24aj5NVDKYs=";
     };
-    "ghostty-1.4.1-dev-5UdBC58_nQWN3FHzqvvLtKzhOKptGc_uH9t7ejdTBGd3" = fetchzip {
+    "ghostty-1.4.1-dev-5UdBC6pyWwE3CxH7xzVwS5nlqRIJPdlJDMjbbByB7orq" = fetchzip {
       name = "ghostty";
-      url = "https://github.com/ghostty-org/ghostty/archive/0fa3d577a5614150ff8e2c152de5fb9d5c6d2dec.tar.gz";
-      hash = "sha256-XHatB+PU7Os1/inapleBdUThGCAGhRnqT0o0EWpNa3s=";
+      url = "https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz";
+      hash = "sha256-gPmpCn3p+TerGwXPDBaaISF7LvYbFeAAaZuIkU66eAQ=";
     };
     "wayland-0.7.0-lQa1kuP8AQD5dW7_o-VKLVD_QbqXe7Zob78r2su7Pyex" = fetchZigGit {
       name = "wayland";
