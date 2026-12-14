@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # Regenerate deps.nix for the monstar rev currently pinned in flake.lock.
-# deps.nix = ghostty's committed deps/packages.nix (at the ghostty rev monstar
-# pins) + monstar's own direct deps spliced in, with fresh nix hashes.
 # Run after `nix flake update monstar-src`; then `nix build` to verify.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,21 +12,6 @@ rev=$(jq -r '.nodes["monstar-src"].locked.rev' flake.lock)
 echo "monstar rev: $rev"
 
 zon=$(curl -fsSL "https://raw.githubusercontent.com/rockorager/monstar/$rev/build.zig.zon")
-
-# Pinned either as a git url (ghostty.git#<rev>) or a GitHub tarball (archive/<rev>.tar.gz).
-ghostty_rev=$(printf '%s' "$zon" | grep -oP 'ghostty(\.git#|/archive/)\K[0-9a-f]{40}' | head -1 || true)
-[[ -n "$ghostty_rev" ]] || { echo "could not find ghostty rev in build.zig.zon" >&2; exit 1; }
-echo "ghostty rev: $ghostty_rev"
-
-# Base: ghostty's full transitive tree (its own committed, immutable-at-rev file).
-# Ghostty moved it from build.zig.zon.nix to deps/packages.nix on 2026-11-04.
-base=""
-for f in deps/packages.nix build.zig.zon.nix; do
-  if base=$(curl -fsSL "https://raw.githubusercontent.com/ghostty-org/ghostty/$ghostty_rev/$f" 2>/dev/null); then
-    echo "ghostty deps: $f"; break
-  fi
-done
-[[ -n "$base" ]] || { echo "ghostty $ghostty_rev has neither deps/packages.nix nor build.zig.zon.nix" >&2; exit 1; }
 
 # Pull each direct dep (key, url, zig-hash) out of monstar's build.zig.zon.
 deps=$(printf '%s\n' "$zon" | awk '
@@ -47,20 +30,19 @@ deps=$(printf '%s\n' "$zon" | awk '
 ')
 [[ -n "$deps" ]] || { echo "parsed no dependencies from build.zig.zon" >&2; exit 1; }
 
-# Build the linkFarm entries for monstar's direct deps, hashing each with the
-# same fetchers deps.nix uses (fetchZigGit for git, fetchzip/fetchurl for tarballs).
-blocks=""
-while IFS=$'\t' read -r key url hsh; do
-  # The packages attrset would reject a second definition of the same hash.
-  if grep -qF "\"$hsh\" =" <<< "$base"; then echo "  $key already in ghostty's tree" >&2; continue; fi
+# Fetch and hash a dep with the same fetchers deps.nix uses, setting FETCH_BLOCK and FETCH_PATH.
+fetch_dep() {
+  local key=$1 url=$2 hsh=$3 json sri fetch giturl grev
   case "$url" in
     git+*)
       giturl=${url#git+}; giturl=${giturl%%#*}; giturl=${giturl%%\?*}; grev=${url##*#}
       echo "  hashing (git) $key ..." >&2
       # Same checkout settings as deps.nix's fetchZigGit, so the hash matches.
-      sri=$(GIT_ATTR_SOURCE=4b825dc642cb6eb9a060e54bf8d69288fbee4904 \
+      json=$(GIT_ATTR_SOURCE=4b825dc642cb6eb9a060e54bf8d69288fbee4904 \
         GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false \
-        nix run nixpkgs#nix-prefetch-git -- --url "$giturl" --rev "$grev" --quiet 2>/dev/null | jq -r '.hash')
+        nix run nixpkgs#nix-prefetch-git -- --url "$giturl" --rev "$grev" --quiet 2>/dev/null)
+      sri=$(jq -r '.hash' <<< "$json")
+      FETCH_PATH=$(jq -r '.path' <<< "$json")
       fetch="fetchZigGit {
       name = \"$key\";
       url = \"$giturl\";
@@ -71,7 +53,9 @@ while IFS=$'\t' read -r key url hsh; do
       # N-V-__8A hashes are packages without a manifest; zig unpacks the raw archive itself.
       if [[ "$hsh" == N-V-__8A* ]]; then
         echo "  hashing (file) $key ..." >&2
-        sri=$(nix store prefetch-file --json "$url" 2>/dev/null | jq -r '.hash')
+        json=$(nix store prefetch-file --json "$url" 2>/dev/null)
+        sri=$(jq -r '.hash' <<< "$json")
+        FETCH_PATH=$(jq -r '.storePath' <<< "$json")
         fetch="fetchurl {
       url = \"$url\";
       hash = \"$sri\";
@@ -79,7 +63,9 @@ while IFS=$'\t' read -r key url hsh; do
       else
         # Package tarballs: --unpack strips the top dir, matching fetchzip's hash.
         echo "  hashing (tarball) $key ..." >&2
-        sri=$(nix store prefetch-file --unpack --json "$url" 2>/dev/null | jq -r '.hash')
+        json=$(nix store prefetch-file --unpack --json "$url" 2>/dev/null)
+        sri=$(jq -r '.hash' <<< "$json")
+        FETCH_PATH=$(jq -r '.storePath' <<< "$json")
         fetch="fetchzip {
       name = \"$key\";
       url = \"$url\";
@@ -89,8 +75,38 @@ while IFS=$'\t' read -r key url hsh; do
     *) echo "ERROR: unknown url scheme for '$key': $url" >&2; exit 1 ;;
   esac
   [[ -n "$sri" && "$sri" != null ]] || { echo "ERROR: empty hash for $key" >&2; exit 1; }
-  blocks+="    \"$hsh\" = $fetch
+  FETCH_BLOCK="    \"$hsh\" = $fetch
 "
+}
+
+# Fetch ghostty first so we can read its bundled deps file regardless of URL format.
+ghostty_line=$(awk -F'\t' '$1 == "ghostty" { print; exit }' <<< "$deps")
+[[ -n "$ghostty_line" ]] || { echo "could not find ghostty dependency in build.zig.zon" >&2; exit 1; }
+IFS=$'\t' read -r _ ghostty_url ghostty_hsh <<< "$ghostty_line"
+echo "ghostty url: $ghostty_url"
+
+fetch_dep ghostty "$ghostty_url" "$ghostty_hsh"
+ghostty_path=$FETCH_PATH
+blocks=$FETCH_BLOCK
+
+# Base: ghostty's full transitive tree (moved from build.zig.zon.nix to deps/packages.nix).
+base=""
+for f in deps/packages.nix build.zig.zon.nix; do
+  if [[ -f "$ghostty_path/$f" ]]; then
+    base=$(<"$ghostty_path/$f")
+    echo "ghostty deps: $f"
+    break
+  fi
+done
+[[ -n "$base" ]] || { echo "ghostty ($ghostty_url) has neither deps/packages.nix nor build.zig.zon.nix" >&2; exit 1; }
+
+# Build entries for monstar's remaining direct deps, skipping any already in ghostty's tree.
+while IFS=$'\t' read -r key url hsh; do
+  [[ "$key" == "ghostty" ]] && continue
+  # The packages attrset would reject a second definition of the same hash.
+  if grep -qF "\"$hsh\" =" <<< "$base"; then echo "  $key already in ghostty's tree" >&2; continue; fi
+  fetch_dep "$key" "$url" "$hsh"
+  blocks+=$FETCH_BLOCK
 done <<< "$deps"
 
 # Splice the monstar entries in before the closing `};` of the `packages` attrset.
