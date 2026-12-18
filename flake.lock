@@ -3,11 +3,11 @@
     "monstar-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797171266,
-        "narHash": "sha256-AnwM52qyimRZ29a1TU5pKF7QWJ/q7JlN/anSqqjObDw=",
+        "lastModified": 1797518070,
+        "narHash": "sha256-ZayvrFbUvYLKrP5ygbUZQU0MQBqTJHqdBG6rr107jjw=",
         "owner": "rockorager",
         "repo": "monstar",
-        "rev": "e35803169227a53db8c6cec36de43c768ebf6097",
+        "rev": "4c10e9d5944d2ac0b29532f4e52babfc2a58467e",
         "type": "github"
       },
       "original": {
